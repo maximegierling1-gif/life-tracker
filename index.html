@@ -150,6 +150,16 @@ label.f{display:grid;gap:5px;font-size:13px;color:var(--mut)}
 .fig .arr{fill:none;stroke:var(--hot);stroke-width:2.5;marker-start:url(#ah);marker-end:url(#ah)}
 .fig .lab{font:500 9px -apple-system,system-ui,sans-serif;fill:var(--mut)}
 ol.steps{padding-left:20px;margin:6px 0 12px;font-size:15px}ol.steps li{margin:4px 0}
+.stepw{display:flex;align-items:flex-end;gap:14px}
+.big{font-size:42px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.wk{flex:1;display:flex;gap:5px;align-items:flex-end;height:64px}
+.wk div{flex:1;display:grid;justify-items:center;gap:3px;height:100%;align-content:end}
+.wk i{display:block;width:100%;max-width:16px;border-radius:4px;background:color-mix(in srgb,var(--r1) 40%,transparent)}
+.wk i.ok{background:var(--r1)}.wk div.cur span{color:var(--ink);font-weight:700}
+.wk span{font-size:11px;color:var(--mut)}
+.bar.st i{background:var(--r1)}
+.addw{width:100%;margin-top:10px}
+.edit{border:0;background:none;color:var(--blue);font-size:15px;font-weight:400;padding:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -214,7 +224,7 @@ const RPLAN=[
 {id:'rdo',name:'Donnerstag · Ruhetag (gehen)',ex:[['gehen','','30–45 min']]},
 {id:'rfr',name:'Freitag · rückenfreundlich',ex:[['liege','3','10'],['pallof','3','10 je Seite'],['squat','3','15'],['deadbug','3','8 je Seite'],['raise90','3','10']]}];
 const amount=(s,r)=>s===''?String(r):s+' × '+r;
-const DEF={habits:[{id:'alk',name:'Kein Alkohol'},{id:'wasser',name:'2 l Wasser getrunken'},{id:'dehnen',name:'10 min Dehnen'}],
+const DEF={food:[{id:'sugar',name:'Zucker gegessen?',good:false,xp:10},{id:'meat',name:'Fleisch gegessen?',good:false,xp:5}],habits:[{id:'alk',name:'Kein Alkohol'},{id:'wasser',name:'2 l Wasser getrunken'},{id:'dehnen',name:'10 min Dehnen'}],
 quests:[{id:'q1',name:'3 Tage ohne Alkohol',m:'h:alk',kind:'streak',t:3},{id:'q2',name:'7 Tage ohne Alkohol',m:'h:alk',kind:'streak',t:7},{id:'q3',name:'5 Tage zuckerfrei',m:'nosugar',kind:'streak',t:5},{id:'q4',name:'3 Tage fleischlos',m:'nomeat',kind:'streak',t:3},{id:'q5',name:'7 Nächte mit 7 h Schlaf',m:'sleep7',kind:'streak',t:7},{id:'q6',name:'4 Workouts pro Woche',m:'workout',kind:'week',t:4},{id:'q7',name:'20 km pro Woche',m:'km',kind:'week',t:20},{id:'q8',name:'7 Tage Tagebuch',m:'journal',kind:'streak',t:7}]};
 const PLANS=[{id:'mo',name:'Montag-Session',ex:[['Liegestütze',3,10],['Sit-ups',3,10],['Schmetterlinge',3,10],['Lunges',3,20],['Bizeps-Curls stehend (Bänder)',3,15]]},
 {id:'di',name:'Dienstag-Session',ex:[['Push-ups',3,8],['Elbow to Knee',3,12],['Kniebeugen',3,20],['Schulterdrücken liegend (Bänder)',3,10],['Crunches',3,10]]},
@@ -225,21 +235,25 @@ const WT={amrap:'AMRAP 20 min',lauf:'Laufen',kraft:'Krafttraining',sonst:'Sonsti
 const plan=id=>PLANS.find(p=>p.id===id);
 const MOODS=['mies','meh','okay','gut','super'];
 const PROMPTS=['Was lief heute gut?','Wofür bist du heute dankbar?','Was hat dich heute Energie gekostet?','Was nimmst du dir für morgen vor?','Worauf bist du heute stolz?','Was hast du heute gelernt?'];
-let S={settings:clone(DEF),days:{}},cur=today(),loaded=false,store=null,wf='p:'+['rdo','rmo','rdi','rmi','rdo','rfr','rr'][new Date().getDay()],dirty=false,jq='';
+let S={settings:clone(DEF),days:{}},cur=today(),loaded=false,store=null,wf='',wOpen=false,foodEdit=false,dirty=false,jq='';
+const SUG='p:'+['rdo','rmo','rdi','rmi','rdo','rfr','rr'][new Date().getDay()];
+const FOOD=()=>Array.isArray(S.settings.food)?S.settings.food:DEF.food;
+const fv=(d,id)=>id==='sugar'||id==='meat'?d?.[id]:d?.f?.[id];
+const fLabel=it=>it.name.replace(/\?$/,'')+(it.good?' – ja':' – nein');
 const M={nosugar:d=>d?.sugar===false,nomeat:d=>d?.meat===false,sleep7:d=>(+d?.sleep?.h||0)>=7,journal:d=>(d?.journal?.text||'').trim().length>=10,steps10k:d=>(+d?.steps||0)>=10000,workout:d=>(d?.workouts||[]).length,km:d=>(d?.workouts||[]).reduce((a,w)=>a+(+w.km||0),0)};
 const HN=n=>/run|lauf/i.test(n||'')?'Laufen':/walk|geh/i.test(n||'')?'Gehen':/cycl|bike|rad/i.test(n||'')?'Radfahren':(n||'Workout');
 function D(k){const d=S.days[k],H=S.health,hw=H.wk[k],st=H.st[k],wt=(H.wt||{})[k],bf=(H.bf||{})[k];if(!hw&&st==null&&wt==null&&bf==null)return d;
 const o={...(d||{}),workouts:[...((d&&d.workouts)||[]),...(hw||[]).map(w=>({type:'health',name:HN(w.name),km:+w.km||0,min:+w.min||0}))]};if(st!=null)o.steps=st;if(o.weight==null&&wt!=null)o.weight=wt;if(o.bodyfat==null&&bf!=null)o.bodyfat=bf;return o}
-function rings(d,hn){if(!d)return[0,0,0];const sp=M.workout(d)?1:Math.min(1,(+d.steps||0)/10000);const er=((d.sugar===false)+(d.meat===false))/2;
+function rings(d,hn){if(!d)return[0,0,0];const sp=M.workout(d)?1:Math.min(1,(+d.steps||0)/10000);const FL=FOOD();const er=FL.length?FL.filter(it=>fv(d,it.id)===it.good).length/FL.length:0;
 const hb=hn?Object.entries(d.habits||{}).filter(([k,v])=>v&&S.settings.habits.some(h=>h.id===k)).length/hn:0;return[sp,er,Math.min(1,hb)]}
 function ringSVG(v,size,sw){const cs=['var(--r1)','var(--r2)','var(--r3)'];let s=`<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">`;
 v.forEach((p,i)=>{const r=50-sw/2-i*(sw+1.5),C=2*Math.PI*r;s+=`<circle cx="50" cy="50" r="${r}" fill="none" stroke="${cs[i]}" stroke-opacity=".2" stroke-width="${sw}"/>`;
 if(p>0)s+=`<circle cx="50" cy="50" r="${r}" fill="none" stroke="${cs[i]}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(C*Math.min(p,1)).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 50 50)"/>`});return s+'</svg>'}
 function allKeys(){return[...new Set([...Object.keys(S.days),...Object.keys(S.health.wk),...Object.keys(S.health.st)])].sort()}
-const metric=(m,d)=>m.startsWith('h:')?!!d?.habits?.[m.slice(2)]:(M[m]?M[m](d):0);
-function mLabel(m){if(m.startsWith('h:')){const h=S.settings.habits.find(x=>x.id===m.slice(2));return h?h.name:'Gewohnheit (gelöscht)'}return{nosugar:'Zuckerfrei',nomeat:'Fleischlos',sleep7:'7 h Schlaf',journal:'Tagebuch geschrieben',workout:'Workouts',km:'Kilometer gelaufen',steps10k:'10.000 Schritte'}[m]||m}
+const metric=(m,d)=>m.startsWith('food:')?(()=>{const it=FOOD().find(x=>x.id===m.slice(5));return !!it&&fv(d,it.id)===it.good})():m.startsWith('h:')?!!d?.habits?.[m.slice(2)]:(M[m]?M[m](d):0);
+function mLabel(m){if(m.startsWith('food:')){const it=FOOD().find(x=>x.id===m.slice(5));return it?fLabel(it):'Ernährung (gelöscht)'}if(m.startsWith('h:')){const h=S.settings.habits.find(x=>x.id===m.slice(2));return h?h.name:'Gewohnheit (gelöscht)'}return{nosugar:'Zuckerfrei',nomeat:'Fleischlos',sleep7:'7 h Schlaf',journal:'Tagebuch geschrieben',workout:'Workouts',km:'Kilometer gelaufen',steps10k:'10.000 Schritte'}[m]||m}
 function dayXP(d){if(!d)return 0;let x=0;for(const w of d.workouts||[])x+=30+Math.round((+w.km||0)*3);
-if(+d.sleep?.h)x+=10+(+d.sleep.h>=7?10:0);if(d.sugar===false)x+=10;if(d.meat===false)x+=5;
+if(+d.sleep?.h)x+=10+(+d.sleep.h>=7?10:0);for(const it of FOOD())if(fv(d,it.id)===it.good)x+=(+it.xp||10);
 if(M.journal(d))x+=15;if(d.journal?.mood)x+=5;x+=Object.values(d.habits||{}).filter(Boolean).length*10;if((+d.steps||0)>=10000)x+=10;return x}
 function qStats(q){const keys=allKeys();let wins=0,cur2=0;
 if(q.kind==='week'){const wk={};for(const k of keys){const w=weekStart(k);wk[w]=(wk[w]||0)+(+metric(q.m,D(k))||0)}
@@ -277,11 +291,12 @@ if(x.km&&x.min){const p=x.min/x.km;det.push(Math.floor(p)+':'+pad(Math.round((p%
 return`<div class="row"><div class="grow"><b>${s}</b><div class="mut">${det.join(' · ')||'&nbsp;'}</div></div><span class="xpt">+${30+Math.round((+x.km||0)*3)} XP</span><button class="x" data-a="delw" data-i="${i}" aria-label="Workout löschen">×</button></div>`}).join('');
 const hw=(S.health.wk[cur]||[]).map(x=>{let det=[];if(+x.km)det.push(fmt(x.km)+' km');if(+x.min)det.push(fmt(x.min)+' min');if(+x.km&&+x.min){const p=x.min/x.km;det.push(Math.floor(p)+':'+pad(Math.round((p%1)*60))+' /km')}
 return`<div class="row"><div class="grow"><b>${esc(HN(x.name))}</b> <span class="mut">· Apple Health</span><div class="mut">${det.join(' · ')||'&nbsp;'}</div></div><span class="xpt">+${30+Math.round((+x.km||0)*3)} XP</span></div>`}).join('');
-const stp=S.health.st[cur];
-const f=(k,lab,xp)=>`<div class="row"><div class="grow">${lab}<div class="mut">„Nein“ bringt +${xp} XP</div></div><div class="seg" role="group" aria-label="${lab}"><button data-a="food" data-k="${k}" data-v="0" class="${d[k]===false?'on good':''}">Nein</button><button data-a="food" data-k="${k}" data-v="1" class="${d[k]===true?'on badc':''}">Ja</button></div></div>`;
+const stp=S.health.st[cur];const W7=[...Array(7)].map((_,i)=>{const k=addDays(cur,i-6);return{k,v:+S.health.st[k]||0}}),m7=Math.max(10000,...W7.map(x=>x.v));
+const stepsCard=`<section class="card"><h2 style="color:var(--r1)">Schritte <span>Ziel 10.000 · Apple Health</span></h2><div class="stepw"><div><div class="big">${stp!=null?Math.round(stp).toLocaleString('de-DE'):'–'}</div><div class="mut" style="margin-top:4px">${stp!=null?'≈ '+fmt(Math.round(stp*0.75/100)/10)+' km':'noch keine Daten'}</div></div><div class="wk" aria-hidden="true">${W7.map(x=>`<div class="${x.k===cur?'cur':''}"><i class="${x.v>=10000?'ok':''}" style="height:${Math.max(3,Math.round(x.v/m7*48))}px"></i><span>${parse(x.k).toLocaleDateString('de-DE',{weekday:'narrow'})}</span></div>`).join('')}</div></div><div class="bar st"><i style="width:${Math.min(100,Math.round((stp||0)/100))}%"></i></div><p class="mut" style="margin:8px 0 0">${stp==null?'Die Schritte kommen automatisch über Health Auto Export.':stp>=10000?'Ziel geschafft · +10 XP':'Noch '+(10000-Math.round(stp)).toLocaleString('de-DE')+' Schritte bis zum Ziel'}</p></section>`;
+const f=it=>{const v=fv(d,it.id),cl=x=>v===x?(x===it.good?'on good':'on badc'):'';return`<div class="row">${foodEdit?`<button class="x" data-a="delfood" data-id="${esc(it.id)}" aria-label="${esc(it.name)} löschen">−</button>`:''}<div class="grow">${esc(it.name)}<div class="mut">„${it.good?'Ja':'Nein'}“ bringt +${+it.xp||10} XP</div></div><div class="seg" role="group" aria-label="${esc(it.name)}"><button data-a="food" data-k="${esc(it.id)}" data-v="0" class="${cl(false)}">Nein</button><button data-a="food" data-k="${esc(it.id)}" data-v="1" class="${cl(true)}">Ja</button></div></div>`};
 const habs=S.settings.habits.map(h=>`<button class="check ${d.habits?.[h.id]?'on':''}" data-a="hab" data-id="${esc(h.id)}" aria-pressed="${!!d.habits?.[h.id]}"><span class="box"></span><span class="grow">${esc(h.name)}</span><span class="xpt">+10 XP</span></button>`).join('');
 const sl=d.sleep||{};const pr=PROMPTS[parse(cur).getDate()%PROMPTS.length];
-const P=wf.startsWith('p:')?plan(wf.slice(2)):null;
+const P=wf&&wf.startsWith('p:')?plan(wf.slice(2)):null;
 const wfF=P?`<div class="full" role="group" aria-label="Übungen">${P.ex.map((e,i)=>`<div class="exr"><button class="check on" data-a="ex" data-i="${i}" aria-pressed="true"><span class="box"></span><span class="grow">${esc(e[0])}</span><span class="mut" style="white-space:nowrap">${esc(amount(e[1],e[2]))}</span></button>${e[3]?`<button class="info" data-a="info" data-i="${i}" aria-expanded="false" aria-label="So geht's: ${esc(e[0])}">?</button>`:''}</div>${e[3]?`<div class="exi" id="exi-${i}" hidden>${fig(e[3])}<p>${esc(EX[e[3]].d)}</p></div>`:''}`).join('')}</div><label class="f full">Minuten (optional)<input id="w-min" type="number" inputmode="numeric" min="0" placeholder="35"></label>`
 :wf==='amrap'?`<label class="f">Runden<input id="w-r" type="number" inputmode="numeric" min="0" step="1" placeholder="8"></label><label class="f">Minuten<input id="w-min" type="number" inputmode="numeric" min="0" value="20"></label>`
 :wf==='lauf'?`<label class="f">Kilometer<input id="w-km" type="number" inputmode="decimal" min="0" step="0.1" placeholder="5,0"></label><label class="f">Minuten<input id="w-min" type="number" inputmode="numeric" min="0" placeholder="28"></label>`
@@ -289,11 +304,11 @@ const wfF=P?`<div class="full" role="group" aria-label="Übungen">${P.ex.map((e,
 :`<label class="f">Was?<input id="w-name" type="text" placeholder="Radfahren"></label><label class="f">Minuten<input id="w-min" type="number" inputmode="numeric" min="0" placeholder="45"></label>`;
 return`<header class="hud"><div class="hud-in"><div class="datenav"><div class="grow"><p class="eyebrow">${esc(dl)}</p><h1>${isT?'Heute':'Rückblick'}</h1></div><button class="navbtn" data-a="prev" aria-label="Vorheriger Tag">‹</button><button class="navbtn" data-a="next" aria-label="Nächster Tag">›</button></div>${isT?'':'<button class="link" data-a="today">Zu heute springen</button>'}<div class="card hudc">${hud()}</div></div></header>
 <div class="main">
-<section class="card"><h2>Gewohnheiten <span>abhaken</span></h2>${habs||'<p class="empty">Lege unter Quests deine Gewohnheiten an.</p>'}</section>
-<section class="card"><h2>Sport <span>+30 XP je Einheit</span></h2><p class="mut" style="margin:-4px 0 8px"><a href="https://claude.ai/artifact/RtYN7ygGcNfUSFwxJszJaT" target="_blank" rel="noopener" style="color:var(--teal)">Rückenplan mit allen Grafiken öffnen ↗</a> · Tipp auf „?“ für die Erklärung.</p>${(w+hw)||'<p class="empty">Noch kein Training eingetragen.</p>'}${stp!=null?`<div class="row"><div class="grow">Schritte <span class="mut">· Apple Health</span></div><b>${Math.round(stp).toLocaleString('de-DE')}</b>${stp>=10000?'<span class="xpt">+10 XP</span>':''}</div>`:''}
-<div class="form"><label class="f full">Art<select id="w-type"><optgroup label="Rückenplan (LWS)">${PLANS.filter(p=>p.g).map(p=>`<option value="p:${p.id}" ${'p:'+p.id===wf?'selected':''}>${p.name}</option>`).join('')}</optgroup><optgroup label="Normaler Plan">${PLANS.filter(p=>!p.g).map(p=>`<option value="p:${p.id}" ${'p:'+p.id===wf?'selected':''}>${p.name}</option>`).join('')}</optgroup><optgroup label="Weitere">${Object.entries(WT).map(([k,v])=>`<option value="${k}" ${k===wf?'selected':''}>${v}</option>`).join('')}</optgroup></select></label>${wfF}
-<button class="btn full" data-a="addw">Training eintragen</button></div><p class="err" id="w-err"></p></section>
-<section class="card"><h2>Ernährung</h2>${f('sugar','Zucker gegessen?',10)}${f('meat','Fleisch gegessen?',5)}</section>
+${stepsCard}<section class="card"><h2>Gewohnheiten <span>abhaken</span></h2>${habs||'<p class="empty">Lege unter Quests deine Gewohnheiten an.</p>'}</section>
+<section class="card"><h2>Sport <span>+30 XP je Einheit</span></h2><p class="mut" style="margin:-4px 0 8px"><a href="https://claude.ai/artifact/RtYN7ygGcNfUSFwxJszJaT" target="_blank" rel="noopener" style="color:var(--teal)">Rückenplan mit allen Grafiken öffnen ↗</a> · Tipp auf „?“ für die Erklärung.</p>${(w+hw)||'<p class="empty">Noch kein Training eingetragen.</p>'}
+${wOpen?`<div class="form"><label class="f full">Art<select id="w-type"><option value="" ${wf?'':'selected'} disabled>Training auswählen …</option><optgroup label="Rückenplan (LWS)">${PLANS.filter(p=>p.g).map(p=>`<option value="p:${p.id}" ${'p:'+p.id===wf?'selected':''}>${p.name}${'p:'+p.id===SUG?' (heute)':''}</option>`).join('')}</optgroup><optgroup label="Normaler Plan">${PLANS.filter(p=>!p.g).map(p=>`<option value="p:${p.id}" ${'p:'+p.id===wf?'selected':''}>${p.name}</option>`).join('')}</optgroup><optgroup label="Weitere">${Object.entries(WT).map(([k,v])=>`<option value="${k}" ${k===wf?'selected':''}>${v}</option>`).join('')}</optgroup></select></label>${wf?wfF+'<button class="btn full" data-a="addw">Training speichern</button>':''}<button class="btn ghost full" data-a="wclose">Abbrechen</button></div>`:'<button class="btn addw" data-a="wopen">+ Training eintragen</button>'}<p class="err" id="w-err"></p></section>
+<section class="card"><h2>Ernährung <button class="edit" data-a="foodedit">${foodEdit?'Fertig':'Bearbeiten'}</button></h2>${FOOD().map(f).join('')||'<p class="empty">Noch keine Punkte. Tippe auf „Bearbeiten“.</p>'}
+${foodEdit?`<div class="form"><label class="f full">Neuer Punkt (als Frage)<input id="fd-n" type="text" maxlength="50" placeholder="Gemüse gegessen?"></label><label class="f">Gut ist<select id="fd-g"><option value="1">Ja</option><option value="0">Nein</option></select></label><label class="f">XP<select id="fd-x"><option>5</option><option selected>10</option><option>15</option></select></label><button class="btn full" data-a="addfood">Hinzufügen</button></div><p class="err" id="fd-err"></p>`:''}</section>
 <section class="card"><h2>Körper <span>${(S.health.wt||{})[cur]!=null?'Apple Health: '+fmt((S.health.wt||{})[cur])+' kg':'optional'}</span></h2><div class="form" style="margin-top:0"><label class="f">Gewicht (kg)<input id="wt" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="${d.weight??''}" placeholder="${(S.health.wt||{})[cur]!=null?fmt((S.health.wt||{})[cur]):'78,9'}"></label><label class="f">Körperfett (%)<input id="bf" type="number" inputmode="decimal" min="2" max="70" step="0.1" value="${d.bodyfat??''}" placeholder="${(S.health.bf||{})[cur]!=null?fmt((S.health.bf||{})[cur]):'18'}"></label></div></section>
 <section class="card"><h2>Schlaf <span>+10 XP, ab 7 h +20 XP</span></h2>
 <div class="form"><label class="f full">Stunden geschlafen (Nacht zuvor)<input id="sleep-h" type="number" inputmode="decimal" min="0" max="16" step="0.25" value="${sl.h??''}" placeholder="7,5"></label></div>
@@ -309,7 +324,7 @@ return`<div class="q"><div class="qh"><b class="grow">${esc(q.name)}</b><button 
 <div class="mut">${esc(mLabel(q.m))} · ${q.kind==='week'?'diese Woche':'in Folge'}: ${fmt(Math.min(s.cur,q.t))} von ${fmt(q.t)}${s.wins?` · ${s.wins}× geschafft`:''}</div>
 <div class="bar ${done?'done':''}"><i style="width:${Math.round(s.p*100)}%"></i></div></div>`}).join('');
 const bad=S.settings.quests.map(q=>{const s=qStats(q);return`<div class="badge ${s.wins?'':'locked'}"><svg aria-hidden="true"><use href="#i-tr"/></svg><b>${s.wins?s.wins+'×':'offen'}</b>${esc(q.name)}</div>`}).join('');
-const opts=[...S.settings.habits.map(h=>['h:'+h.id,h.name]),['nosugar','Zuckerfrei'],['nomeat','Fleischlos'],['sleep7','7 h Schlaf'],['journal','Tagebuch geschrieben'],['workout','Workouts'],['km','Kilometer gelaufen'],['steps10k','10.000 Schritte']];
+const opts=[...S.settings.habits.map(h=>['h:'+h.id,h.name]),['nosugar','Zuckerfrei'],['nomeat','Fleischlos'],['sleep7','7 h Schlaf'],['journal','Tagebuch geschrieben'],['workout','Workouts'],['km','Kilometer gelaufen'],['steps10k','10.000 Schritte'],...FOOD().filter(it=>it.id!=='sugar'&&it.id!=='meat').map(it=>['food:'+it.id,fLabel(it)])];
 const habs=S.settings.habits.map(h=>`<div class="row"><span class="grow">${esc(h.name)}</span><button class="x" data-a="delh" data-id="${esc(h.id)}" aria-label="Gewohnheit löschen">×</button></div>`).join('');
 return`<header class="hud"><div class="hud-in"><h1>Quests</h1><p class="sub">Jede geschaffte Quest bringt +100 XP und ein Abzeichen.</p><div class="card hudc">${lvlHTML()}</div></div></header>
 <div class="main"><section class="card"><h2>Aktive Quests</h2>${qs||'<p class="empty">Leg unten deine erste Quest an.</p>'}</section>
@@ -328,7 +343,7 @@ function vVerlauf(){const t=today(),days=monthDays(vm),n=days.length,hn=S.settin
 const ml=new Date(y,mo-1,1).toLocaleDateString('de-DE',{month:'long',year:'numeric'});
 const dd=days.map(k=>({k,d:D(k),fut:k>t})),past=dd.filter(x=>!x.fut&&x.d);
 const wo=past.reduce((a,x)=>a+M.workout(x.d),0),km=past.reduce((a,x)=>a+M.km(x.d),0);
-const zf=past.filter(x=>x.d.sugar===false).length,fl=past.filter(x=>x.d.meat===false).length,alk=past.filter(x=>x.d.habits?.alk).length;
+const FL=FOOD(),fdone=past.filter(x=>FL.length&&FL.every(it=>fv(x.d,it.id)===it.good)).length,fent=past.filter(x=>FL.some(it=>fv(x.d,it.id)!=null)).length,alk=past.filter(x=>x.d.habits?.alk).length;
 const sl=past.filter(x=>+x.d.sleep?.h),avg=sl.length?sl.reduce((a,x)=>a+ +x.d.sleep.h,0)/sl.length:0;
 const wts=dd.map((x,i)=>[i,+x.d?.weight||0]).filter(p=>p[1]>0),bfs=dd.map((x,i)=>[i,+x.d?.bodyfat||0]).filter(p=>p[1]>0);
 const steps=dd.map(x=>+x.d?.steps||0),hasSteps=steps.some(v=>v>0);
@@ -336,19 +351,19 @@ const first=(new Date(y,mo-1,1).getDay()+6)%7;
 let cal='<div class="calh">'+['Mo','Di','Mi','Do','Fr','Sa','So'].map(w=>`<span>${w}</span>`).join('')+'</div><div class="cal">'+'<span></span>'.repeat(first);
 for(const x of dd)cal+=`<button class="cd ${x.k===t?'today':''}" data-a="day" data-k="${x.k}" ${x.fut?'disabled':''} aria-label="${esc(parse(x.k).toLocaleDateString('de-DE',{day:'numeric',month:'long'}))}">${ringSVG(x.fut?[0,0,0]:rings(x.d,hn),34,13)}<span>${+x.k.slice(8)}</span></button>`;cal+='</div>';
 const mins=dd.map(x=>x.d?(x.d.workouts||[]).reduce((a,w)=>a+(+w.min||30),0):0),mmax=Math.max(60,...mins);
-const foodRow=f=>`<div class="food">${dd.map(x=>{const v=x.d?.[f];return`<i class="${v===false?'y':v===true?'n':''}"></i>`}).join('')}</div>`;
+const foodRow=it=>`<div class="food">${dd.map(x=>{const v=fv(x.d,it.id);return`<i class="${v==null?'':v===it.good?'y':'n'}"></i>`}).join('')}</div>`;
 const sleeps=dd.map(x=>+x.d?.sleep?.h||0);
-let wtHTML='<p class="empty">Noch kein Gewicht in diesem Monat. Trag es unter Heute ein oder lass es aus Apple Health kommen (z. B. von Scanfit).</p>';
+let wtHTML='<p class="empty">Noch kein Gewicht in diesem Monat. Trag es unter Heute ein oder lass es aus Apple Health kommen (z. B. von deiner Waage über Starfit).</p>';
 if(wts.length){const vs=wts.map(p=>p[1]),mn=Math.min(...vs)-.5,mx=Math.max(...vs)+.5,dl=vs[vs.length-1]-vs[0];
 wtHTML=`<div class="cap"><span>Aktuell <b>${fmt(vs[vs.length-1])} kg</b></span><span>Monat <b>${dl>0?'+':''}${fmt(Math.round(dl*10)/10)} kg</b></span>${bfs.length?`<span>Körperfett <b>${fmt(bfs[bfs.length-1][1])} %</b></span>`:''}</div>${wts.length>1?lineSVG(wts,n,mn,mx)+axis(n):'<p class="mut" style="margin:0">Ab der zweiten Messung siehst du hier die Kurve.</p>'}`}
 const hab=S.settings.habits.map(h=>{const c=past.filter(x=>x.d.habits?.[h.id]).length,tot=dd.filter(x=>!x.fut).length||1;return`<div class="stat"><span>${esc(h.name)}</span><div class="bar"><i style="width:${Math.round(c/tot*100)}%"></i></div><span class="mut" style="white-space:nowrap">${c}/${tot}</span></div>`}).join('');
 const isCur=vm===t.slice(0,7);
 return`<header class="hud"><div class="hud-in"><h1>Verlauf</h1><div class="mnav"><button class="navbtn" data-a="mprev" aria-label="Vorheriger Monat">‹</button><h2>${esc(ml)}</h2><button class="navbtn" data-a="mnext" aria-label="Nächster Monat" ${isCur?'disabled style="opacity:.3"':''}>›</button></div></div></header>
 <div class="main">
-<div class="tiles"><div class="tile"><span style="color:var(--r1)">Sport</span><b>${wo}</b><small>Workouts · ${fmt(km)} km</small></div><div class="tile"><span style="color:var(--r2)">Ernährung</span><b>${zf}</b><small>zuckerfreie Tage · ${fl} fleischlos</small></div><div class="tile"><span style="color:var(--blue)">Schlaf</span><b>${avg?fmt(Math.round(avg*10)/10)+' h':'–'}</b><small>im Schnitt</small></div><div class="tile"><span style="color:var(--r3)">Alkoholfrei</span><b>${alk}</b><small>Tage</small></div></div>
+<div class="tiles"><div class="tile"><span style="color:var(--r1)">Sport</span><b>${wo}</b><small>Workouts · ${fmt(km)} km</small></div><div class="tile"><span style="color:var(--r2)">Ernährung</span><b>${fdone}</b><small>Tage alles erfüllt · ${fent} eingetragen</small></div><div class="tile"><span style="color:var(--blue)">Schlaf</span><b>${avg?fmt(Math.round(avg*10)/10)+' h':'–'}</b><small>im Schnitt</small></div><div class="tile"><span style="color:var(--r3)">Alkoholfrei</span><b>${alk}</b><small>Tage</small></div></div>
 <section class="card"><h2>Kalender <span>Tipp auf einen Tag</span></h2>${cal}<div class="cap" style="margin:10px 0 0"><span><i class="dot r1"></i> Sport</span><span><i class="dot r2"></i> Ernährung</span><span><i class="dot r3"></i> Gewohnheiten</span></div></section>
-<section class="card"><h2 style="color:var(--r1)">Sport <span>Minuten pro Tag</span></h2><div class="cap"><span><b>${wo}</b> Workouts</span><span><b>${fmt(km)}</b> km</span>${hasSteps?`<span>Ø <b>${Math.round(steps.filter(v=>v).reduce((a,b)=>a+b,0)/steps.filter(v=>v).length).toLocaleString('de-DE')}</b> Schritte</span>`:''}</div>${barsSVG(mins,mmax,'var(--r1)')}${axis(n)}</section>
-<section class="card"><h2 style="color:var(--r2)">Ernährung</h2><p class="flab">Zucker</p>${foodRow('sugar')}<p class="flab">Fleisch</p>${foodRow('meat')}${axis(n)}<div class="cap" style="margin:8px 0 0"><span><i class="dot" style="background:var(--teal)"></i> nein</span><span><i class="dot" style="background:var(--bad)"></i> ja</span><span><i class="dot" style="background:var(--card2)"></i> nicht eingetragen</span></div></section>
+${hasSteps?`<section class="card"><h2 style="color:var(--r1)">Schritte <span>Linie = 10.000</span></h2><div class="cap"><span>Ø <b>${Math.round(steps.filter(v=>v).reduce((a,b)=>a+b,0)/steps.filter(v=>v).length).toLocaleString('de-DE')}</b> pro Tag</span><span><b>${steps.filter(v=>v>=10000).length}</b> Tage Ziel erreicht</span></div>${barsSVG(steps,Math.max(12000,...steps),v=>v>=10000?'var(--r1)':'color-mix(in srgb,var(--r1) 40%,transparent)',10000)}${axis(n)}</section>`:''}<section class="card"><h2 style="color:var(--r1)">Sport <span>Minuten pro Tag</span></h2><div class="cap"><span><b>${wo}</b> Workouts</span><span><b>${fmt(km)}</b> km</span></div>${barsSVG(mins,mmax,'var(--r1)')}${axis(n)}</section>
+<section class="card"><h2 style="color:var(--r2)">Ernährung</h2>${FL.map(it=>`<p class="flab">${esc(it.name)}</p>${foodRow(it)}`).join('')||'<p class="empty">Keine Ernährungspunkte angelegt.</p>'}${axis(n)}<div class="cap" style="margin:8px 0 0"><span><i class="dot" style="background:var(--teal)"></i> gut</span><span><i class="dot" style="background:var(--bad)"></i> nicht gut</span><span><i class="dot" style="background:var(--card2)"></i> nicht eingetragen</span></div></section>
 <section class="card"><h2 style="color:var(--blue)">Schlaf <span>Linie = 7 h</span></h2>${barsSVG(sleeps,10,v=>v>=7?'var(--blue)':'color-mix(in srgb,var(--blue) 45%,transparent)',7)}${axis(n)}</section>
 <section class="card"><h2 style="color:var(--sun)">Gewicht</h2>${wtHTML}</section>
 <section class="card"><h2>Gewohnheiten <span>Tage geschafft</span></h2>${hab||'<p class="empty">Keine Gewohnheiten angelegt.</p>'}</section>
@@ -361,7 +376,7 @@ return`<header class="hud"><div class="hud-in"><h1>Verlauf</h1><div class="mnav"
 let haeTok=null;
 function haeHTML(){if(!haeTok)return'<button class="btn" data-a="hae">Verbindung einrichten</button><p class="err" id="hae-err"></p>';
 const row=(l,v)=>`<p class="mut" style="margin:8px 0 0">${l}</p><div class="code"><code>${esc(v)}</code><button data-a="cp" data-v="${esc(v)}">Kopieren</button></div>`;
-return`<ol class="steps"><li>„Health Auto Export – JSON+CSV“ aus dem App Store laden (Automationen brauchen Premium).</li><li>Automations → neue Automation → Typ <b>REST API</b>.</li><li>URL und die zwei Header unten eintragen.</li><li>Daten: <b>Workouts</b> und die Metriken <b>Step Count</b>, <b>Weight &amp; Body Mass</b> und <b>Body Fat Percentage</b> (Gewicht z. B. von Scanfit); Format JSON, Version 2; Zeitgruppierung <b>Tag</b>; Zeitraum „Seit letzter Synchronisierung“ bzw. „Last 7 days“.</li><li>Speichern und einmal „Manuell exportieren“ zum Testen.</li></ol>
+return`<ol class="steps"><li>„Health Auto Export – JSON+CSV“ aus dem App Store laden (Automationen brauchen Premium).</li><li>Automations → neue Automation → Typ <b>REST API</b>.</li><li>URL und die zwei Header unten eintragen.</li><li>Daten: <b>Workouts</b> und die Metriken <b>Step Count</b>, <b>Weight &amp; Body Mass</b> und <b>Body Fat Percentage</b> (Gewicht von Starfit); Format JSON, Version 2; Zeitgruppierung <b>Tag</b>; Zeitraum „Seit letzter Synchronisierung“ bzw. „Last 7 days“.</li><li>Speichern und einmal „Manuell exportieren“ zum Testen.</li></ol>
 ${row('URL',SB_URL+'/rest/v1/rpc/ingest_health')}${row('Header 1 · Name: apikey',SB_KEY)}${row('Header 2 · Name: x-ingest-token',haeTok)}
 <p class="mut" style="font-size:13px">Den Token nicht weitergeben. Neuer Token: <button class="btn ghost" data-a="haenew" style="min-height:36px;padding:0 10px">Token erneuern</button></p>`}
 function view(){const v=location.hash.slice(1);return['heute','quests','verlauf'].includes(v)?v:'heute'}
@@ -379,19 +394,26 @@ else if(a==='mprev'||a==='mnext'){const[y,m]=vm.split('-').map(Number);const d=n
 else if(a==='day'){cur=b.dataset.k;location.hash='heute';render(true)}
 else if(a==='addw'){const r=num('w-r'),km=num('w-km'),mi=num('w-min'),nm=(document.getElementById('w-name')?.value||'').trim(),err=document.getElementById('w-err');
 if([r,km,mi].some(Number.isNaN)){err.textContent='Bitte nur Zahlen eintragen.';return}
+if(!wf){err.textContent='Wähl zuerst ein Training aus.';return}
 if(wf.startsWith('p:')){const P=plan(wf.slice(2)),done=[...document.querySelectorAll('[data-a=ex].on')].map(b=>+b.dataset.i);
 if(!done.length){err.textContent='Hak mindestens eine Übung ab.';return}
-const w={type:'plan',plan:P.id,name:P.name,done,total:P.ex.length};if(mi)w.min=mi;edit(cur,d=>{(d.workouts=d.workouts||[]).push(w)});return}
+const w={type:'plan',plan:P.id,name:P.name,done,total:P.ex.length};if(mi)w.min=mi;wOpen=false;wf='';edit(cur,d=>{(d.workouts=d.workouts||[]).push(w)});return}
 if(wf==='amrap'&&r==null){err.textContent='Trag deine Runden ein.';return}
 if(wf==='lauf'&&!km){err.textContent='Trag die Kilometer ein.';return}
 if(wf==='sonst'&&!nm){err.textContent='Was hast du gemacht?';return}
 if((wf==='kraft'||wf==='sonst')&&!mi){err.textContent='Trag die Minuten ein.';return}
-const w={type:wf};if(r!=null)w.rounds=r;if(km)w.km=km;if(mi)w.min=mi;if(nm)w.name=nm.slice(0,60);
+const w={type:wf};if(r!=null)w.rounds=r;if(km)w.km=km;if(mi)w.min=mi;if(nm)w.name=nm.slice(0,60);wOpen=false;wf='';
 edit(cur,d=>{(d.workouts=d.workouts||[]).push(w)})}
 else if(a==='ex'){const on=b.classList.toggle('on');b.setAttribute('aria-pressed',on)}
 else if(a==='info'){const el=document.getElementById('exi-'+b.dataset.i);if(el){el.hidden=!el.hidden;b.setAttribute('aria-expanded',!el.hidden)}}
 else if(a==='delw')edit(cur,d=>{d.workouts.splice(+b.dataset.i,1)})
-else if(a==='food'){const k=b.dataset.k,v=b.dataset.v==='1';edit(cur,d=>{if(d[k]===v)delete d[k];else d[k]=v})}
+else if(a==='food'){const k=b.dataset.k,v=b.dataset.v==='1';edit(cur,d=>{if(k==='sugar'||k==='meat'){if(d[k]===v)delete d[k];else d[k]=v}else{d.f=d.f||{};if(d.f[k]===v)delete d.f[k];else d.f[k]=v}})}
+else if(a==='foodedit'){foodEdit=!foodEdit;render(true)}
+else if(a==='delfood'){const id=b.dataset.id;editSet(s=>{s.food=FOOD().filter(x=>x.id!==id)})}
+else if(a==='addfood'){const n=document.getElementById('fd-n').value.trim().slice(0,50),err=document.getElementById('fd-err');if(!n){err.textContent='Gib eine Frage ein, z. B. „Gemüse gegessen?“';return}
+const it={id:'f'+Date.now().toString(36),name:/\?$/.test(n)?n:n+'?',good:document.getElementById('fd-g').value==='1',xp:+document.getElementById('fd-x').value||10};editSet(s=>{s.food=[...FOOD(),it]})}
+else if(a==='wopen'){wOpen=true;render(true)}
+else if(a==='wclose'){wOpen=false;wf='';render(true)}
 else if(a==='hab'){const id=b.dataset.id;edit(cur,d=>{d.habits=d.habits||{};d.habits[id]=!d.habits[id]})}
 else if(a==='sh'){const v=+b.dataset.v;edit(cur,d=>{d.sleep=d.sleep||{};d.sleep.h=v})}
 else if(a==='sq'){const v=+b.dataset.v;edit(cur,d=>{d.sleep=d.sleep||{};if(d.sleep.q===v)delete d.sleep.q;else d.sleep.q=v})}
